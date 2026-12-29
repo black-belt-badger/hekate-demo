@@ -1,0 +1,62 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 05   OpenAI manages MCP   /   Reachable HTTPS server
+
+participant "CLI host" as A #DCEBFF
+box "OpenAI Responses" #FFF7E9
+participant "MCP client\nand runtime" as R #DCEBFF
+participant "Model" as M #FDE8C5
+end box
+participant "Hekate server\nHTTP adapter" as S #D4F1E8
+database "SEC or fixture" as E #ECE8FA
+A -> R : POST /v1/responses\nQuestion + MCP server_url + policy
+R -> S : Connect over authenticated HTTPS\nDiscover and list tools
+S --> R : Filing tool declaration
+R -> M : Question + allowed tool
+M --> R : Request latest_filing(cik)
+R --> A : mcp_list_tools + mcp_approval_request
+A -> A : Check server, tool, issuer and consent
+break Denied or mismatched
+ A -> A : Stop without approving. Zero source reads.
+end
+A -> R : Continue with mcp_approval_response\nMatch the approval request ID
+R -> S : tools/call
+S -> E : Read recent submissions once
+E --> S : Ordered rows
+S --> R : Result
+R -> M : Return the filing
+M --> R : Final answer
+R --> A : mcp_call + answer
+A -> A : Match server evidence and check facts
+legend bottom
+  OpenAI must be able to reach the configured HTTPS server.
+  The CLI checks approval. The provider owns the MCP connection.
+endlegend
+@enduml

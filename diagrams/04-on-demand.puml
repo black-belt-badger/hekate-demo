@@ -1,0 +1,57 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 04   On-demand discovery   /   An optional host design
+
+participant "Model provider" as O #FDE8C5
+participant "CLI host" as H #DCEBFF
+participant "MCP client" as C #DCEBFF
+participant "Configured server" as S #D4F1E8
+H -> O : Question + host function find_tools
+O --> H : Request find_tools(domain = EDGAR)
+note over O,H : The host defines this helper and chooses the server.
+H -> C : Select EDGAR and discover allowed tools
+C -> S : Dated startup and tools/list
+S --> C : Capabilities and declarations
+C --> H : Reviewed filing tool
+H -> O : Bounded search result + allowed schemas
+O --> H : Request latest_filing(cik)
+H -> H : Validate CIK and authorize
+H -> C : Execute reviewed request
+C -> S : tools/call
+S --> C : Filing result
+C --> H : Validated data
+H -> O : Business tool result with prior history
+O --> H : Final answer
+H -> H : Check facts and show the source
+legend bottom
+  Three model turns. One discovery helper. One business call.
+  Useful for large catalogues. Outside the initial two-turn demo.
+endlegend
+@enduml

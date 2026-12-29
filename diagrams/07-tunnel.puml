@@ -1,0 +1,66 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 07   OpenAI manages MCP   /   Private server via tunnel
+
+participant "CLI host" as A #DCEBFF
+participant "OpenAI Responses\nand tunnel service" as R #FDE8C5
+box "Private environment" #F1F6FE
+participant "Tunnel client" as T #DCEBFF
+participant "Hekate server" as S #D4F1E8
+end box
+database "SEC or fixture" as E #ECE8FA
+T -> R : Start outbound HTTPS polling
+note over R,T : The local side opens the connection.
+A -> R : Question + MCP tunnel_id + approval policy
+R --> T : Discovery and listing work via poll reply
+T -> S : Start local stdio server and relay MCP
+S --> T : Capabilities and tools
+T -> R : Return declarations over HTTPS
+R -> R : Model proposes latest_filing(cik)
+R --> A : mcp_list_tools + mcp_approval_request
+A -> A : Check server, tool, issuer and consent
+break Denied or mismatched
+ A -> A : End without approval. Zero source reads.
+end
+A -> R : mcp_approval_response with matching ID
+T -> R : Poll for work
+R --> T : Approved tools/call via poll reply
+T -> S : Relay the invocation
+S -> E : Read recent submissions once
+E --> S : Ordered rows
+S --> T : Filing result
+T -> R : Return result over HTTPS
+R --> A : mcp_call + answer
+A -> A : Check server evidence, facts and cleanup
+legend bottom
+  No public inbound listener. The provider sees the tool data.
+  Polls are grouped here. The actual connection lifecycle needs a live check.
+endlegend
+@enduml

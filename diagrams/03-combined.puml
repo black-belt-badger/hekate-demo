@@ -1,0 +1,79 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 03   Ollama + MCP   /   The host connects the two conversations
+
+participant "Ollama\nlocal or cloud" as O #FDE8C5
+box "One CLI process" #F1F6FE
+participant "CLI host" as H #DCEBFF
+participant "Hekate client" as C #DCEBFF
+end box
+participant "Hekate server" as S #D4F1E8
+database "SEC or fixture" as E #ECE8FA
+group Discover before asking the model
+ H -> C : withReviewed for the known CIK
+ C -> S : Dated discovery (see diagram 02)
+ S --> C : Tools supported
+ C -> S : tools/list
+ S --> C : Tool declaration
+ C --> H : Selected declaration and choice
+ H -> H : Check contract and project allowed schema
+end
+group Ollama conversation
+ H -> O : Question + allowed function
+ O --> H : Proposed latest_filing(cik)
+ H -> H : Validate arguments and decide
+end
+break Missing call, mismatch or denied
+ H -> H : Refuse, clean up, no business call
+end
+group MCP exchange over stdio
+ H -> C : Authorize and execute
+ C -> S : tools/list (recheck)
+ S --> C : Current declaration
+ break Offer changed
+  C --> H : Stop before tools/call
+ end
+ C -> S : tools/call (RPC ID 7)
+ S -> E : Read recent submissions once
+ E --> S : Ordered rows
+ S --> C : Result (RPC ID 7)
+ C --> H : Validated filing + receipts
+end
+note over H,C : Map the model call to RPC ID 7 in the trace.
+H -> O : Prior messages + assistant call + tool result
+O --> H : Final answer
+H -> H : Check each fact and show source link
+H -> S : Close pipes and reap child
+H -> H : Record cleanup separately
+legend bottom
+  Model call IDs and JSON-RPC IDs belong to separate conversations.
+  A lost reply after dispatch leaves execution uncertain. Do not retry.
+endlegend
+@enduml
