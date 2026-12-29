@@ -27,35 +27,36 @@ skinparam NoteBorderColor #7F9E97
 skinparam LegendBackgroundColor #F4F7FA
 skinparam LegendBorderColor #D3DFE8
 autonumber "<b>00</b>"
-title 05   Managed MCP   /   Another runtime owns the client
+title 05   OpenAI manages MCP   /   Reachable HTTPS server
 
-participant "Your application" as A #DCEBFF
-box "MCP-aware runtime" #F1F6FE
-participant "Orchestrator" as H #DCEBFF
+participant "CLI host" as A #DCEBFF
+box "OpenAI Responses" #FFF7E9
+participant "MCP client\nand runtime" as R #DCEBFF
 participant "Model" as M #FDE8C5
-participant "MCP client" as C #DCEBFF
 end box
-participant "Approved server" as S #D4F1E8
-A -> H : Question + configured MCP connection and policy
-H -> C : Discover available tools
-C -> S : Connect and list tools
-S --> C : Tool declarations
-C --> H : Available tools
-H -> M : Question + permitted tools
-M --> H : Request a tool
-opt Approval required
- H -> A : Show proposed action
- A --> H : Approve this action
+participant "Hekate server\nHTTP adapter" as S #D4F1E8
+database "SEC or fixture" as E #ECE8FA
+A -> R : POST /v1/responses\nQuestion + MCP server_url + policy
+R -> S : Connect over authenticated HTTPS\nDiscover and list tools
+S --> R : Filing tool declaration
+R -> M : Question + allowed tool
+M --> R : Request latest_filing(cik)
+R --> A : mcp_list_tools + mcp_approval_request
+A -> A : Check server, tool, issuer and consent
+break Denied or mismatched
+ A -> A : Stop without approving. Zero source reads.
 end
-H -> C : Execute permitted request
-C -> S : tools/call
-S --> C : Result
-C --> H : Tool data
-H -> M : Return result
-M --> H : Answer
-H --> A : Answer and available call evidence
+A -> R : Continue with mcp_approval_response\nMatch the approval request ID
+R -> S : tools/call
+S -> E : Read recent submissions once
+E --> S : Ordered rows
+S --> R : Result
+R -> M : Return the filing
+M --> R : Final answer
+R --> A : mcp_call + answer
+A -> A : Match server evidence and check facts
 legend bottom
-  Conceptual example. Requires an MCP-aware runtime and a compatible server.
-  Plain Ollama chat does not provide this wiring.
+  OpenAI must be able to reach the configured HTTPS server.
+  The CLI checks approval. The provider owns the MCP connection.
 endlegend
 @enduml

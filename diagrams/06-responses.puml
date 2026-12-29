@@ -1,0 +1,69 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 06   OpenAI function calling   /   The CLI owns execution
+
+participant "OpenAI\nResponses" as R #FDE8C5
+participant "CLI host" as H #DCEBFF
+participant "Local function" as F #D4F1E8
+participant "Hekate client" as C #DCEBFF
+participant "Local server" as S #D4F1E8
+database "SEC or fixture" as E #ECE8FA
+opt MCP route only
+ H -> C : Review the chosen filing tool
+ C -> S : Discover and list over stdio
+ S --> C : Tool declaration
+ C --> H : Reviewed choice
+end
+H -> R : POST /v1/responses\nQuestion + function schema
+R --> H : function_call with call_id and arguments
+H -> H : Check issuer, limits and consent
+break Missing call, mismatch or denial
+ H -> H : Stop and clean up. Zero reads.
+end
+alt Direct route
+ H -> F : Invoke latest_filing
+ F -> E : Read once
+ E --> F : Rows
+ F --> H : Filing
+else Local MCP route
+ H -> C : Authorize the reviewed choice
+ C -> S : Recheck, then tools/call if unchanged
+ S -> E : Read once
+ E --> S : Rows
+ S --> C : Result
+ C --> H : Filing + receipts
+end
+H -> R : Continue with function_call_output\nUse the same call_id
+R --> H : Final answer
+H -> H : Verify facts and finish cleanup
+legend bottom
+  Only the CLI talks to OpenAI. No tunnel or public MCP endpoint is needed.
+endlegend
+@enduml

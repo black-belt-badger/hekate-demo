@@ -49,6 +49,9 @@ note over C,S : The capability tells us the server supports tools.
 C -> S : tools/list
 S --> C : Name, description and schemas
 C --> H : Reviewed declaration and current choice
+break Inspect only
+ H -> H : Print declaration, close pipes and reap child
+end
 H -> H : User or application policy selects the tool
 H -> C : Authorize and execute this choice
 C -> S : tools/list (recheck)
@@ -60,6 +63,6 @@ S --> C : Result with matching request ID
 C --> H : Validated result and receipts
 H -> H : Print facts, close pipes and reap child
 legend bottom
-  No model is needed. This is a protocol walkthrough, not proof of Ollama use.
+  Inspect stops after listing. Call runs one tool. Neither command needs a model.
 endlegend
 @enduml

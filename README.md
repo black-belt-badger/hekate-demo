@@ -1,101 +1,119 @@
 # Hekate demo · Who calls the tool?
 
-**Design walkthrough.** The application has not been built. Follow one question through five sequence diagrams before implementing the [downstream demo](https://github.com/black-belt-badger/hekate/issues/32).
+**Design for review.** This repository will exercise [Hekate](https://github.com/black-belt-badger/hekate) as a separate consumer. The commands below describe the [planned application](https://github.com/black-belt-badger/hekate/issues/32). There is no runnable demo yet.
 
-> What is the first filing EDGAR lists for Starbucks, CIK 0000829224?
+> Which filing does EDGAR list first for Starbucks, CIK 0000829224?
 
-The model can propose `latest_filing({"cik":"0000829224"})`. That proposal contains a function name and arguments. Only the application can decide to act on it. The model learns the filing from the result that the host sends back.
+The model can suggest `latest_filing({"cik":"0000829224"})`. Who decides whether to run it? Who talks to the server? Who reads EDGAR? Follow the same question through the diagrams and look for the **one source read** in each successful lookup.
 
-| Read in order | What changes? | Place in this project |
-| --- | --- | --- |
-| [1. Direct tools](#1-direct-tools) | The CLI runs a local function. | First runnable comparison |
-| [2. MCP alone](#2-mcp-alone) | A client talks to a separate server. No model is needed. | Protocol exercise |
-| [3. Ollama with MCP](#3-ollama-with-mcp) | The CLI coordinates both conversations. | Recommended design |
-| [4. On-demand discovery](#4-on-demand-discovery) | The model first asks which tools are available. | Optional design study |
-| [5. Managed MCP](#5-managed-mcp) | Another runtime owns the MCP client. | Comparison only |
+## Choose a route
 
-Read time from top to bottom. Blue boxes belong to the application, amber marks inference, and green marks the executor. A dashed arrow returns information. A **break** box ends that path when its condition holds. The numbers label steps in a drawing. They are separate from request IDs.
+| CLI choice | Who chooses the action? | Who speaks MCP? | Who reads the source? |
+| --- | --- | --- | --- |
+| [Ask directly](#1-direct-tools) | Model proposes, CLI approves | Nobody | Local function |
+| [Inspect](#2-mcp-alone) | User selects a tool to inspect | CLI via Hekate | Nobody |
+| [Call](#2-mcp-alone) | User approves a lookup | CLI via Hekate | Local server |
+| [Ask via MCP](#3-ollama-with-mcp) | Model proposes, CLI approves | CLI via Hekate | Local server |
+| [Ask via managed MCP](#5-managed-mcp-over-https) | Model proposes, CLI approves | OpenAI Responses | Hekate server via [HTTPS](#5-managed-mcp-over-https) or [a private tunnel](#7-managed-mcp-through-a-private-tunnel) |
+
+The two application-driven AI routes work with **Ollama local, Ollama Cloud or OpenAI**. [Diagram 6](#6-openai-function-calls) shows exactly what changes on the model side for OpenAI. [Diagram 4](#4-on-demand-discovery) adds an optional search turn.
+
+```sh
+hekate-filings inspect --via mcp --provider none --cik 829224 --protocol 2025-11-25
+hekate-filings call --via mcp --provider none --cik 829224 --source recorded
+hekate-filings ask --via direct --provider ollama-local --cost free --model "$LOCAL_MODEL" --cik 829224
+hekate-filings ask --via mcp --provider ollama-cloud --cost paid --model "$CLOUD_MODEL" --cik 829224
+hekate-filings ask --via mcp --provider openai --cost paid --model "$OPENAI_MODEL" --cik 829224
+hekate-filings ask --via managed-mcp --connect tunnel --provider openai --cost paid --model "$OPENAI_MODEL" --cik 829224
+```
+
+**Inference and data are separate choices.** The default `--cost free` permits no hosted inference. A local run needs a local model and [cloud disabled in Ollama](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). A loopback address alone can still route to the cloud. `--cost paid` permits the selected hosted provider within the run limits. Never switch providers or download a model implicitly. [Ollama Cloud](https://ollama.com/pricing) can meter usage even on a zero-dollar subscription. [OpenAI API billing](https://help.openai.com/en/articles/9039756-billing-settings-in-chatgpt-vs-platform) is separate from ChatGPT.
+
+`--source recorded` reads a saved excerpt. Its first row is a 10-K filed on 2025-11-14, accession `0000829224-25-000114`. This makes no claim about today's filings. `--source live` opts into one [SEC submissions](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) lookup with an identifying user agent. A hosted model can still cost money with recorded data. For a managed server, verify its configured source before approving a call.
+
+Read each diagram from top to bottom. Dashed arrows carry replies. A **break** ends that path. The step numbers are for reading the diagram only.
 
 ## 1. Direct tools
 
-The CLI sends [Ollama a chat request](https://docs.ollama.com/api/chat) with the question and a `tools` array describing permitted functions. It sends a schema, without Haskell code or SEC data. A tool-capable model can return zero, one or several proposals.
+The CLI sends [Ollama](https://docs.ollama.com/api/chat) the question and one permitted function schema at `POST /api/chat`. The model can ask for a call by name and arguments. Only the CLI has the code to run it here.
 
-![The CLI asks Ollama, validates a proposed call, reads EDGAR locally and sends the result back](diagrams/01-direct.svg)
+![Ollama proposes a call, the CLI runs a function and returns the filing](diagrams/01-direct.svg)
 
-[PlantUML source](diagrams/01-direct.puml)
+[PlantUML source](diagrams/01-direct.puml) · [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling)
 
-The native endpoint is `POST /api/chat`. Ollama also provides an [OpenAI-compatible endpoint](https://docs.ollama.com/api/openai-compatibility) at `POST /v1/chat/completions`. The demo will use the native endpoint through the Haskell Ollama packages. Keep the two message formats separate.
-
-**What does “require the model to use a tool” mean?** In this exercise the host accepts exactly one matching structured proposal. A correct-looking answer without a call fails. The host checks the function, CIK and limits before doing any work. If it proceeds, it keeps the assistant call in the conversation, appends the corresponding tool result and asks for the final answer. The host checks the facts and renders the source link from the observed result. See the [tool-calling examples](https://docs.ollama.com/capabilities/tool-calling).
-
-**Try predicting the outcome.** If the first assistant message guesses the right accession without a call, how many EDGAR requests should appear in the trace? Zero. The run is unverified.
+The CLI checks the name, CIK and requested count. It keeps the assistant call in history, appends the tool result and asks for the answer. A correct guess without a structured call fails this exercise. Even an empty or wrong proposal must leave the source untouched.
 
 ## 2. MCP alone
 
-The host knows which server it is allowed to start. For this demo that is a local executable connected over [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio). Discovery happens **inside that connection**. It does not search the machine or the internet for servers.
+The host starts a configured server over [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio). Discovery concerns that server. The host already knows where to find it.
 
-![A Hekate client discovers the tools capability, lists the filing tool and calls it without Ollama](diagrams/02-mcp-only.svg)
+![A Hekate client inspects a declaration and optionally calls the tool without a model](diagrams/02-mcp-only.svg)
 
-[PlantUML source](diagrams/02-mcp-only.puml)
+[PlantUML source](diagrams/02-mcp-only.puml) · [Hekate protocol profiles](https://github.com/black-belt-badger/hekate/blob/956ed3181445225a1c7a3b2398b4ba83a505a3e4/docs/user/operations.md#2-what-a-remote-client-can-ask-the-hekate-server)
 
-| Question | Answer on the wire |
-| --- | --- |
-| Can this server offer tools? | Its capabilities include `tools`. |
-| What tools are available and what do they take? | `tools/list` returns declarations with names, descriptions and schemas. Follow a returned cursor when present. |
-| Will you run this particular tool? | `tools/call` carries a name and arguments. Match its response by JSON-RPC ID and check for a tool error. |
-
-The [November 2025 profile](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) starts with `initialize` and an ID-less `notifications/initialized`. Hekate’s July 2026 profile uses `server/discover` and dated request metadata. [July versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) also permits modern peers to skip that discovery request in some circumstances. The diagrams show [Hekate’s actual profiles](https://github.com/black-belt-badger/hekate/blob/956ed3181445225a1c7a3b2398b4ba83a505a3e4/docs/user/operations.md#2-what-a-remote-client-can-ask-the-hekate-server).
-
-A user clicking a button, a deterministic test or a model can motivate an invocation. [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) leave that interaction design to the host. A pure protocol exercise proves the client and server work together. It cannot establish that a model requested anything.
+1. **Capability** answers “Can this server offer tools?” The [November profile](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) uses `initialize` and `notifications/initialized`. Hekate uses `server/discover` with its [July profile](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
+2. **Listing** answers “What tools are available and what do they take?” Follow `tools/list` cursors as needed. Verify the declaration for the requested filing operation. The `inspect` command stops here.
+3. **Invocation** asks “Will you run this tool with these arguments?” The `call` command requires a decision. Match the `tools/call` reply by JSON-RPC ID and check the tool outcome.
 
 ## 3. Ollama with MCP
 
-The CLI is both an HTTP client of Ollama and an [MCP host](https://modelcontextprotocol.io/docs/learn/architecture). It contains a Hekate MCP client. The EDGAR publisher is a separate Haskell process. Ollama only needs the function description, its arguments and the result.
+The CLI coordinates two conversations. It talks to Ollama over HTTP and to the publisher through its own [MCP client](https://modelcontextprotocol.io/docs/learn/architecture). This is the recommended starting point for an AI application using Hekate.
 
-![The host checks a declaration, offers it to Ollama, approves a proposal, runs the MCP tool and verifies the answer](diagrams/03-combined.svg)
+![The host checks a declaration, offers it to Ollama, approves a proposal, calls the server and checks the answer](diagrams/03-combined.svg)
 
-[PlantUML source](diagrams/03-combined.puml)
+[PlantUML source](diagrams/03-combined.puml) · [Hekate withReviewed](https://github.com/black-belt-badger/hekate/blob/956ed3181445225a1c7a3b2398b4ba83a505a3e4/packages/hekate-client/src/Hekate/Client.hs#L103-L129)
 
-The host already knows the CIK and requested count. Hekate’s [`withReviewed`](https://github.com/black-belt-badger/hekate/blob/956ed3181445225a1c7a3b2398b4ba83a505a3e4/packages/hekate-client/src/Hekate/Client.hs#L103-L129) starts from a typed request. Check the matching server declaration, expose the permitted function to Ollama and authorize only a proposal matching that reviewed choice. A changed offer stops the run. The drawing shows a second listing for revalidation. Observe actual listings independently of the single business call.
-
-**What proves the call happened?** Correlate the structured assistant proposal, host decision, outbound call, server handler, source observation, matching response, tool message and final checked fields under one run ID. Keep the model call ID, if supplied, distinct from the JSON-RPC ID. Label a host-assigned ID. Only the server reads EDGAR in this mode. Record cleanup separately. A lost reply after dispatch leaves execution uncertain. Do not retry automatically.
-
-Use one controlled change to teach causality. Change the accession and document link coherently in a labelled synthetic fixture while keeping the prompt fixed. The checked answer must change. A guessed or stale answer fails even when it sounds convincing. Avoid publishing contact headers, private model reasoning or full SEC responses.
+The CLI knows the issuer and count. It reviews the matching declaration, offers one function and checks the proposal against the original choice. A changed offer stops the run. A second listing rechecks the offer. Only the server reads EDGAR. Ordinary Ollama chat has no setting for a provider-managed MCP connection.
 
 ## 4. On-demand discovery
 
-![Ollama requests a host helper, then requests one of the returned tools on a later turn](diagrams/04-on-demand.svg)
+![The model requests a host search, then asks to use one of the returned functions](diagrams/04-on-demand.svg)
 
-[PlantUML source](diagrams/04-on-demand.puml)
+[PlantUML source](diagrams/04-on-demand.puml) · [Optional experiment](https://github.com/black-belt-badger/hekate/issues/48)
 
-An app can initially offer a helper such as `find_filing_tools`. If the model requests it, the host uses its configured MCP client, checks the declarations, returns a filtered result and supplies the selected function definitions on the next model turn. A third turn produces the answer after execution. The helper is an application convention. MCP still uses ordinary discovery, listing and invocation.
+For a known filing question, offer one filing tool. For a broader assistant, first offer `find_tools`. If the model requests EDGAR, search the approved catalogue and include only the selected schemas on the next turn. Keep Alpaca and Finnhub out of the prompt. A search result still needs authorization before use.
 
-This approach can reduce the initial tool menu for a large catalogue. It adds a model turn and a new failure path. For a known CIK and one selected tool, start with host-led discovery. A useful comparison is [deferred tool search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool) in other runtimes.
+A few very long schemas can consume more context than many short ones. Measure request bytes, [context](https://docs.ollama.com/context-length), selection accuracy, latency and cost. [OpenAI tool search](https://developers.openai.com/api/docs/guides/tools-tool-search) can defer loading descriptions on supported models. Client-side search can also keep the full catalogue out of the initial HTTP request.
 
-## 5. Managed MCP
+## 5. Managed MCP over HTTPS
 
-![An MCP-aware service coordinates the model, approval and an MCP client on behalf of the application](diagrams/05-managed.svg)
+![OpenAI lists the tools at an HTTPS server, seeks approval, then calls the server](diagrams/05-managed.svg)
 
-[PlantUML source](diagrams/05-managed.puml)
+[PlantUML source](diagrams/05-managed.puml) · [Responses MCP tools](https://developers.openai.com/api/docs/guides/tools-connectors-mcp)
 
-Some runtimes provide their own MCP client. For example, the [OpenAI Responses API](https://developers.openai.com/api/docs/guides/tools-connectors-mcp) supports remote MCP servers and reports listing and invocation events. A remote runtime needs a supported connection to its server. It cannot open the CLI’s local child-process pipes by being told a file name.
+With `--connect https`, the CLI specifies a reviewed `server_url`. OpenAI runs the MCP client. The model chooses a tool, the CLI checks the proposed action and the provider sends the approved request. Use a reachable, authenticated Streamable HTTP service. A local stdio process needs an adapter or the tunnel below. No particular hosting vendor is required.
 
-The [Ollama native chat request](https://github.com/ollama/ollama/blob/9866e30ad541368fd4bd264ce508aa2bdc87e052/api/types.go#L140-L179) takes tools and messages. It has no field for configuring an MCP connection. A local app or bridge can combine Ollama with an MCP client. Identify that component explicitly when deciding who controls execution and what evidence you can inspect.
+This capability depends on the API. [OpenAI Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses), [Anthropic Messages](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector) and [Gemini Interactions](https://aistudio.google.com/docs/function-calling#mcp) each document managed MCP. Their connection options and approval mechanisms differ. Only OpenAI is planned for this route.
 
-## What is possible, and what should we build?
+## 6. OpenAI function calls
 
-- **Build first** — direct execution, a model-free protocol check, then the combined host-led flow. Keep the question, CIK, result checks and data fixtures comparable.
-- **Possible extension** — add model-requested discovery when there are enough tools to make selection an interesting exercise. Keep the available servers and permitted functions under host control.
-- **Possible but poor teaching design** — ask the model to produce raw JSON-RPC or give it a generic relay. A program still has to connect, validate, correlate messages and handle failures. This mixes transport details with the model’s task and obscures the decision to run a specific business function.
-- **Different direction** — [MCP sampling in November](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling) lets a server ask a supporting client for model inference. That does not turn Ollama into an MCP client. Hekate’s filing example does not need sampling.
+![OpenAI proposes a function call and the CLI chooses the configured local execution path](diagrams/06-responses.svg)
 
-## Repository boundary
+[PlantUML source](diagrams/06-responses.puml) · [Responses function calling](https://developers.openai.com/api/docs/guides/function-calling)
 
-This repository owns the proposed executables, docs, diagrams, fixtures, demo dependencies and downstream tests. Use only public packages from pinned Hekate candidate archives or verified releases. A clean checkout must work without Hekate source or a sibling repository. Real library gaps belong in separate Hekate issues. The [design review](https://github.com/black-belt-badger/hekate/issues/42) and [library review](https://github.com/black-belt-badger/hekate/issues/20) gate implementation.
+The simplest way to add OpenAI is to keep execution in the CLI. Receive a `function_call`, execute the authorized local function or Hekate request and return `function_call_output` with the same `call_id`. Preserve the required conversation context. The provider needs no route to the machine. The question, tool definition, arguments and returned facts still cross the provider boundary.
+
+## 7. Managed MCP through a private tunnel
+
+![The local tunnel client polls OpenAI, relays approved work to Hekate and posts the result back](diagrams/07-tunnel.svg)
+
+[PlantUML source](diagrams/07-tunnel.puml) · [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+
+With `--connect tunnel`, a separate local client opens outbound HTTPS to OpenAI. It polls for work, relays requests to a private stdio or HTTP server and returns replies. The CLI supplies `tunnel_id`. This route needs organization permissions, a running tunnel client and a compatible server. It needs no public inbound listener. The provider still sees the tool data.
+
+For both managed routes, review `mcp_list_tools`, match `mcp_approval_request` to `mcp_approval_response` and verify the resulting `mcp_call` against the server's own record. Record the actual protocol version. A provider run cannot demonstrate coverage of our local Hekate client.
+
+## How can we tell it worked?
+
+Follow one run from proposal or user choice through approval, execution, source observation, return and checked facts. Use distinct identifiers for the provider call and JSON-RPC exchange. A missing reply after dispatch leaves the outcome uncertain. Do not retry automatically. Record cleanup separately.
+
+Keep the question fixed and change the accession and document link in a labelled synthetic fixture. The verified answer must follow the changed evidence. A guessed or stale answer fails. Publish only bounded, redacted observations.
+
+**Could the model write JSON-RPC?** In a paper example the model might suggest `latest_filing(cik)` and Hekate would choose the request ID. Alternatively the model might propose `tools/call` with its own ID of 7. That ID might already belong to a pending request. The host still has to check the declaration and consent, allocate the real ID and handle the reply. [This design note](https://github.com/black-belt-badger/hekate/issues/49) stays on paper.
 
 ## Render the diagrams
 
-From the repository root, with Docker and the pinned [PlantUML](https://plantuml.com/sequence-diagram) image already available, run the following command to regenerate the five SVGs.
+From the repository root, with Docker and the pinned [PlantUML](https://plantuml.com/sequence-diagram) image already available, run the following command to regenerate the seven SVGs.
 
 ```sh
 image=plantuml/plantuml@sha256:88e00271ee81ad30adef459fe640977f30a66d8049239465580c986247753ed5

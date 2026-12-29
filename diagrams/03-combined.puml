@@ -29,7 +29,7 @@ skinparam LegendBorderColor #D3DFE8
 autonumber "<b>00</b>"
 title 03   Ollama + MCP   /   The host connects the two conversations
 
-participant "Local Ollama" as O #FDE8C5
+participant "Ollama\nlocal or cloud" as O #FDE8C5
 box "One CLI process" #F1F6FE
 participant "CLI host" as H #DCEBFF
 participant "Hekate client" as C #DCEBFF
