@@ -1,0 +1,61 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 05   Managed MCP   /   Another runtime owns the client
+
+participant "Your application" as A #DCEBFF
+box "MCP-aware runtime" #F1F6FE
+participant "Orchestrator" as H #DCEBFF
+participant "Model" as M #FDE8C5
+participant "MCP client" as C #DCEBFF
+end box
+participant "Approved server" as S #D4F1E8
+A -> H : Question + configured MCP connection and policy
+H -> C : Discover available tools
+C -> S : Connect and list tools
+S --> C : Tool declarations
+C --> H : Available tools
+H -> M : Question + permitted tools
+M --> H : Request a tool
+opt Approval required
+ H -> A : Show proposed action
+ A --> H : Approve this action
+end
+H -> C : Execute permitted request
+C -> S : tools/call
+S --> C : Result
+C --> H : Tool data
+H -> M : Return result
+M --> H : Answer
+H --> A : Answer and available call evidence
+legend bottom
+  Conceptual example. Requires an MCP-aware runtime and a compatible server.
+  Plain Ollama chat does not provide this wiring.
+endlegend
+@enduml

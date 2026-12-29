@@ -1,0 +1,65 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 02   MCP alone   /   The application can choose a tool
+
+box "One CLI process" #F1F6FE
+participant "CLI host" as H #DCEBFF
+participant "Hekate client" as C #DCEBFF
+end box
+participant "Hekate server\nchild process" as S #D4F1E8
+database "SEC or fixture" as E #ECE8FA
+H -> S : Start configured child and connect pipes
+H -> C : Review latest_filing for the supplied CIK
+alt Hekate 2025-11-25
+ C -> S : initialize
+ S --> C : Selected version + tools capability
+ C -> S : notifications/initialized (no reply)
+else Hekate 2026-07-28
+ C -> S : server/discover (Hekate profile)
+ S --> C : Supported versions + tools capability
+end
+note over C,S : The capability tells us the server supports tools.
+C -> S : tools/list
+S --> C : Name, description and schemas
+C --> H : Reviewed declaration and current choice
+H -> H : User or application policy selects the tool
+H -> C : Authorize and execute this choice
+C -> S : tools/list (recheck)
+S --> C : Current declaration
+C -> S : tools/call
+S -> E : Read recent submissions
+E --> S : Ordered rows
+S --> C : Result with matching request ID
+C --> H : Validated result and receipts
+H -> H : Print facts, close pipes and reap child
+legend bottom
+  No model is needed. This is a protocol walkthrough, not proof of Ollama use.
+endlegend
+@enduml

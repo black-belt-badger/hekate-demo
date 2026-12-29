@@ -1,0 +1,54 @@
+@startuml
+hide footbox
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #182D43
+skinparam titleFontSize 21
+skinparam titleFontColor #123C57
+skinparam ParticipantPadding 18
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #225880
+  ArrowFontColor #152E49
+  ArrowFontSize 14
+  LifeLineBorderColor #7E9AB0
+  ParticipantBorderColor #56738C
+  ParticipantFontStyle bold
+  ParticipantFontSize 15
+  GroupBorderColor #8AA3B7
+  GroupBackgroundColor #EAF1F8
+  GroupHeaderFontColor #173E59
+  GroupBodyBackgroundColor #FFFFFF
+}
+skinparam NoteBackgroundColor #ECF7F1
+skinparam NoteBorderColor #7F9E97
+skinparam LegendBackgroundColor #F4F7FA
+skinparam LegendBorderColor #D3DFE8
+autonumber "<b>00</b>"
+title 01   Direct tools   /   The host runs a function
+
+participant "CLI host" as H #DCEBFF
+participant "Local Ollama" as O #FDE8C5
+participant "EDGAR adapter\nin the CLI" as A #D4F1E8
+database "SEC or fixture" as E #ECE8FA
+note over H,O : Which filing appears first for CIK 0000829224?
+H -> O : POST /api/chat\nQuestion + latest_filing schema
+O --> H : tool_calls[0] = latest_filing(cik)
+note over H,O #FFF3D6 : A proposal is not evidence of a lookup.
+H -> H : Check CIK, tool name and policy
+break No call, wrong issuer or denial
+  H -> H : Stop unverified. Zero source reads.
+end
+H -> A : Invoke latest_filing once
+A -> E : Read recent submissions
+E --> A : Ordered rows
+A --> H : First row + provenance
+H -> O : POST /api/chat\nHistory + assistant call + tool result
+O --> H : Final answer
+H -> H : Check facts and show the source
+legend bottom
+  Two model turns. One local function. No MCP connection.
+endlegend
+@enduml
